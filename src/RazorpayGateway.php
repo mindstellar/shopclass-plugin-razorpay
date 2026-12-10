@@ -112,7 +112,7 @@ final class RazorpayGateway implements Refunds, DashboardLinkGateway
     }
 
     /**
-     * The currencies listed in settings, or the billing currency when none are.
+     * The currencies listed in settings, or INR and the currency that applies (the site's in a shop) when none are.
      *
      * @return string[]
      */
@@ -122,7 +122,7 @@ final class RazorpayGateway implements Refunds, DashboardLinkGateway
             return $this->config->currencies;
         }
 
-        // Empty: INR, which every Razorpay account takes, and the billing currency for credit packages.
+        // Empty: INR, which every Razorpay account takes, and the currency that applies.
         $codes = array('INR');
         if (in_array($this->config->billingCurrency, Money::SUPPORTED, true)) {
             $codes[] = $this->config->billingCurrency;

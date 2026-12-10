@@ -26,8 +26,8 @@ final class Config
      * @param string       $keySecret       The active mode's key secret
      * @param string       $webhookSecret   The active mode's webhook secret
      * @param string       $name            Name at checkout
-     * @param string[]     $currencies      Codes the admin allows; empty means the billing currency
-     * @param string       $billingCurrency The site's billing currency
+     * @param string[]     $currencies      Codes the admin allows; empty means INR and the currency that applies
+     * @param string       $billingCurrency The currency that applies: the site currency in a shop, else the fees currency
      * @param string       $siteName        Shown at the top of the Razorpay window
      * @param Closure      $payUrl          fn(int $orderId): string, the pay page
      * @param string       $cancelUrl       Where a buyer who cannot pay lands
@@ -65,12 +65,26 @@ final class Config
             trim((string) osc_get_preference($mode . '_webhook_secret', Plugin::PAGE)),
             (string) self::value('name'),
             self::parseCurrencies((string) self::value('currencies')),
-            strtoupper((string) osc_billing_currency()),
+            self::currencyThatApplies(),
             (string) osc_page_title(),
             static fn (int $orderId): string => (string) osc_route_url(Plugin::ROUTE_PAY, array('order' => $orderId)),
             (string) osc_billing_buy_url(),
             static fn (): bool => osc_admin_is_browsing()
         );
+    }
+
+    /**
+     * The currency that applies: a shop has one currency, the site's. Core 7.2 returns it from
+     * osc_billing_currency(); older cores need it read here.
+     *
+     * @return string
+     */
+    public static function currencyThatApplies(): string
+    {
+        $shop = function_exists('osc_is_shop_mode') && osc_is_shop_mode();
+        $site = (string) osc_currency();
+
+        return strtoupper($shop && $site !== '' ? $site : (string) osc_billing_currency());
     }
 
     /**

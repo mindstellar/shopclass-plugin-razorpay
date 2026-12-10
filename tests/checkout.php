@@ -39,6 +39,10 @@ pin('INR when none are listed and the billing currency is INR', array('INR'), fa
 pin('INR and the billing currency when none are listed', array('INR', 'USD'), fake_gateway($http, $orders, array('billing' => 'USD'))->getSupportedCurrencies());
 pin('INR alone when Razorpay does not take the billing currency', array('INR'), fake_gateway($http, $orders, array('billing' => 'XYZ'))->getSupportedCurrencies());
 check('so it is still offered for INR orders', fake_gateway($http, $orders, array('billing' => 'XYZ'))->isConfigured());
+// tests/config.php pins that a shop on site INR reads INR; here the gateway takes it.
+$shop = fake_gateway($http, $orders, array('billing' => 'INR'));
+pin('an empty list in a shop with site INR lists INR only', array('INR'), $shop->getSupportedCurrencies());
+check('and is offered for an INR order', $shop->isConfigured());
 pin('a list from settings keeps only codes Razorpay takes', array('INR', 'USD'), Config::parseCurrencies('inr, usd, nope, INR'));
 
 harness_section('createCheckout');

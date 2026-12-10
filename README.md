@@ -48,9 +48,9 @@ Optional: **Name at checkout** sets the label buyers see. **Currencies** takes c
 ## Notes / limits
 
 - The plugin starts in test mode, and an admin notice says so. In test mode only a signed-in admin sees Razorpay at checkout. Use Razorpay's [test cards and UPI ids](https://razorpay.com/docs/payments/payments/test-card-upi-details/).
-- Razorpay shows at checkout once the active mode has a key id and secret, and the billing currency is allowed.
+- Razorpay shows at checkout once the active mode has a key id and secret, and the order's currency is allowed.
 - The webhook secret is optional in test mode and required in live mode.
-- **Currencies** empty means the billing currency. A list without the billing currency hides Razorpay. Any currency but INR needs international payments on in your Razorpay account.
+- **Currencies** empty means INR and the site's currency (the fees currency on a classifieds site). A list without the order's currency hides Razorpay. Any currency but INR needs international payments on in your Razorpay account.
 - A partial refund made in the Razorpay dashboard changes nothing on the site. Use **Refund part** instead.
 - The pay page needs JavaScript.
 - Several sites can share one account. Give each site its own webhook.
