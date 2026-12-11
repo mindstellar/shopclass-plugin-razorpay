@@ -126,7 +126,7 @@ final class Plugin
      */
     public static function payPage(): void
     {
-        if (!osc_is_web_user_logged_in()) {
+        if (self::mustSignIn()) {
             osc_redirect_to(osc_user_login_url());
         }
 
@@ -152,7 +152,7 @@ final class Plugin
      * @param RazorpayGateway|null $gateway Null while billing is off
      * @param OrderStore           $orders
      * @param int                  $orderId
-     * @param int                  $userId  The signed-in buyer
+     * @param int                  $userId  The signed-in buyer, 0 for none
      *
      * @return array{order:Order,options:array<string,mixed>,returnUrl:string}|null
      */
@@ -161,7 +161,7 @@ final class Plugin
         $order = $orders->find($orderId);
         if ($gateway === null
             || $order === null
-            || $order->getUserId() !== $userId
+            || !self::canView($order, $userId)
             || $order->getGateway() !== RazorpayGateway::ID
         ) {
             osc_add_flash_error_message(__('That order is not available.', 'razorpay'));
@@ -169,14 +169,19 @@ final class Plugin
             return null;
         }
 
-        $options = $order->isPending() ? $gateway->payOptions($order, $orders->buyerEmail($userId)) : null;
+        $buyer   = $order->meta('_buyer');
+        $buyer   = is_array($buyer) ? $buyer : array();
+        $email   = trim((string) ($buyer['email'] ?? ''));
+        $options = $order->isPending()
+            ? $gateway->payOptions($order, $email !== '' ? $email : $orders->buyerEmail($order->getUserId()), trim((string) ($buyer['name'] ?? '')))
+            : null;
         if ($options === null) {
             self::flashOutcome($order->getId(), $order->getStatus(), $order->getStatus(), $order->isGoods());
 
             return null;
         }
 
-        return array('order' => $order, 'options' => $options, 'returnUrl' => (string) osc_route_url(self::ROUTE_RETURN));
+        return array('order' => $order, 'options' => $options, 'returnUrl' => self::withKey((string) osc_route_url(self::ROUTE_RETURN), $order->getId()));
     }
 
     /**
@@ -203,34 +208,50 @@ final class Plugin
             osc_redirect_to(osc_base_url());
         }
         osc_csrf_check();
-        if (!osc_is_web_user_logged_in()) {
-            osc_redirect_to(osc_user_login_url());
-        }
 
-        $status = self::settleReturn(
+        osc_redirect_to(self::returnTarget(
             self::register(),
             new CoreOrderStore(),
             Params::getParamInt('order'),
-            (int) osc_logged_user_id(),
             Params::getParamString('razorpay_order_id'),
             Params::getParamString('razorpay_payment_id'),
             Params::getParamString('razorpay_signature')
-        );
-        if (!osc_billing_enabled()) {
-            osc_redirect_to(osc_base_url());
-        }
-        $orderId = Params::getParamInt('order');
-        osc_redirect_to($status !== '' ? osc_billing_order_return_url($orderId) : osc_billing_orders_url());
+        ));
     }
 
     /**
-     * The return page's work: check the buyer owns the order and Checkout's signature, settle, flash.
+     * The return page's answer: settle the order when the visitor may see it, then where to send them.
+     *
+     * @param RazorpayGateway|null $gateway   Null while billing is off
+     * @param OrderStore           $orders
+     * @param int                  $orderId
+     * @param string               $remoteId  razorpay_order_id
+     * @param string               $paymentId razorpay_payment_id
+     * @param string               $signature razorpay_signature
+     *
+     * @return string
+     */
+    public static function returnTarget(?RazorpayGateway $gateway, OrderStore $orders, int $orderId, string $remoteId, string $paymentId, string $signature): string
+    {
+        if (self::mustSignIn()) {
+            return osc_user_login_url();
+        }
+        $status = self::settleReturn($gateway, $orders, $orderId, (int) osc_logged_user_id(), $remoteId, $paymentId, $signature);
+        if (!osc_billing_enabled()) {
+            return osc_base_url();
+        }
+
+        return $status !== '' ? osc_billing_order_return_url($orderId) : osc_billing_orders_url();
+    }
+
+    /**
+     * The return page's work: check the visitor may see the order and Checkout's signature, settle, flash.
      * Razorpay is asked only for a pending order whose stored Razorpay order the signature covers.
      *
      * @param RazorpayGateway|null $gateway   Null while billing is off
      * @param OrderStore           $orders
      * @param int                  $orderId
-     * @param int                  $userId    The signed-in buyer
+     * @param int                  $userId    The signed-in buyer, 0 for none
      * @param string               $remoteId  razorpay_order_id
      * @param string               $paymentId razorpay_payment_id
      * @param string               $signature razorpay_signature
@@ -249,7 +270,7 @@ final class Plugin
         $order = $orders->find($orderId);
         if ($gateway === null
             || $order === null
-            || $order->getUserId() !== $userId
+            || !self::canView($order, $userId)
             || $order->getGateway() !== RazorpayGateway::ID
         ) {
             osc_add_flash_error_message(__('That order is not available.', 'razorpay'));
@@ -272,6 +293,49 @@ final class Plugin
         self::flashOutcome($order->getId(), $before, $after, $order->isGoods());
 
         return $after;
+    }
+
+    /**
+     * Whether the visitor may see the order. Shopclass 7.2 also lets in the holder of a guest order's
+     * key; older cores only the signed-in owner.
+     *
+     * @param Order $order
+     * @param int   $userId The signed-in user, 0 for none
+     *
+     * @return bool
+     */
+    public static function canView(Order $order, int $userId): bool
+    {
+        return function_exists('osc_billing_can_view_order')
+            ? osc_billing_can_view_order($order->getId())
+            : $userId > 0 && $order->getUserId() === $userId;
+    }
+
+    /**
+     * Whether to send the visitor to sign in first: not signed in and holding no order key.
+     *
+     * @return bool
+     */
+    private static function mustSignIn(): bool
+    {
+        return !osc_is_web_user_logged_in()
+            && (!function_exists('osc_billing_can_view_order') || Params::getParamString('key') === '');
+    }
+
+    /**
+     * The URL with a guest order's key added, so the buyer can come back to it without a sign-in.
+     * Unchanged for an account order and on cores before Shopclass 7.2.
+     *
+     * @param string $url
+     * @param int    $orderId
+     *
+     * @return string
+     */
+    public static function withKey(string $url, int $orderId): string
+    {
+        $key = function_exists('osc_billing_order_key') ? osc_billing_order_key($orderId) : '';
+
+        return $key === '' ? $url : $url . (str_contains($url, '?') ? '&' : '?') . 'key=' . rawurlencode($key);
     }
 
     /**

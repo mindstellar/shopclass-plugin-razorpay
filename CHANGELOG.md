@@ -2,6 +2,9 @@
 
 ## 0.2.3
 
+### New
+- Guests can pay, on Shopclass 7.2 and later.
+
 ### Changed
 - The settings text names the site currency in a shop.
 

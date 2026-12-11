@@ -27,7 +27,7 @@ use Throwable;
  * Razorpay Standard Checkout as a Shopclass payment gateway. Orders settle only from signed
  * webhooks or payments fetched from Razorpay, always through Billing::handleCallback() so core's checks apply.
  */
-final class RazorpayGateway implements Refunds, DashboardLinkGateway
+final class RazorpayGateway implements Refunds, DashboardLinkGateway, Guests
 {
     /** Gateway id stored on every order. */
     public const ID = 'razorpay';
@@ -204,7 +204,7 @@ final class RazorpayGateway implements Refunds, DashboardLinkGateway
         }
         $this->rememberMode($order->getId());
 
-        return CheckoutIntent::redirect(($this->config->payUrl)($order->getId()));
+        return CheckoutIntent::redirect(Plugin::withKey(($this->config->payUrl)($order->getId()), $order->getId()));
     }
 
     /**
@@ -213,10 +213,11 @@ final class RazorpayGateway implements Refunds, DashboardLinkGateway
      *
      * @param Order       $order
      * @param string|null $email The buyer's e-mail, to fill in
+     * @param string      $name  The buyer's name, to fill in
      *
      * @return array<string,mixed>|null
      */
-    public function payOptions(Order $order, ?string $email = null): ?array
+    public function payOptions(Order $order, ?string $email = null, string $name = ''): ?array
     {
         $ref   = (string) $order->getExternalRef();
         $minor = Money::toMinor($order->getAmount(), $order->getCurrency());
@@ -233,8 +234,9 @@ final class RazorpayGateway implements Refunds, DashboardLinkGateway
             'order_id'    => $ref,
             'notes'       => array('shopclass_order' => (string) $order->getId()),
         );
-        if ($email !== null && $email !== '') {
-            $options['prefill'] = array('email' => $email);
+        $prefill = array_filter(array('name' => $name, 'email' => (string) $email), static fn (string $v): bool => $v !== '');
+        if ($prefill !== array()) {
+            $options['prefill'] = $prefill;
         }
 
         return $options;
