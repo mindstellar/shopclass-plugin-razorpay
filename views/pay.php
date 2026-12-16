@@ -14,6 +14,7 @@ if (!defined('ABS_PATH')) {
 
 use mindstellar\billing\Order;
 use mindstellar\currency\CurrencyService;
+use mindstellar\razorpay\Plugin;
 
 /*
  * The pay page: content only, wrapped by the theme's or core's page chrome.
@@ -67,6 +68,7 @@ $options = json_encode($view['options'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_
         <p class="oe-muted" id="razorpay-status" role="status" aria-live="polite"></p>
 
         <form method="post" action="<?php echo osc_esc_html($view['returnUrl']); ?>" id="razorpay-return" class="nocsrf" hidden>
+            <?php echo Plugin::languageField(); ?>
             <?php echo osc_csrf_token_form(); ?>
             <input type="hidden" name="order" value="<?php echo (int) $order->getId(); ?>">
             <input type="hidden" name="razorpay_order_id" value="">
