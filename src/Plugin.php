@@ -133,7 +133,7 @@ final class Plugin
         $orders = new CoreOrderStore();
         $view   = self::payView(self::register(), $orders, Params::getParamInt('order'), (int) osc_logged_user_id());
         if ($view === null) {
-            osc_redirect_to(osc_billing_enabled() ? osc_billing_orders_url() : osc_base_url());
+            osc_redirect_to(osc_billing_enabled() ? osc_billing_orders_url() : self::homeUrl());
 
             return;
         }
@@ -205,7 +205,7 @@ final class Plugin
     public static function returnPage(): void
     {
         if (Params::getServerParam('REQUEST_METHOD') !== 'POST') {
-            osc_redirect_to(osc_base_url());
+            osc_redirect_to(self::homeUrl());
         }
         osc_csrf_check();
 
@@ -238,7 +238,7 @@ final class Plugin
         }
         $status = self::settleReturn($gateway, $orders, $orderId, (int) osc_logged_user_id(), $remoteId, $paymentId, $signature);
         if (!osc_billing_enabled()) {
-            return osc_base_url();
+            return self::homeUrl();
         }
 
         return $status !== '' ? osc_billing_order_return_url($orderId) : osc_billing_orders_url();
@@ -457,5 +457,15 @@ final class Plugin
         ));
 
         return true;
+    }
+
+    private static function homeUrl(): string
+    {
+        return function_exists('osc_home_url') ? osc_home_url() : osc_base_url();
+    }
+
+    public static function languageField(): string
+    {
+        return function_exists('osc_language_field') ? osc_language_field() : '';
     }
 }
